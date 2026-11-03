@@ -264,3 +264,6 @@ details.how ol{margin:8px 0 0;padding-left:22px;display:grid;gap:6px}
 .grph small{color:var(--mut);font-weight:400;letter-spacing:0}
 .grph i{margin-left:auto;font-style:normal;color:var(--mut)}
 @media (min-width:700px){.gjump,.grph{max-width:760px;margin-left:auto;margin-right:auto}}
+
+.di-q{display:flex;align-items:center;gap:10px}
+.di-q svg{width:20px;height:20px;flex:none}

@@ -81,7 +81,7 @@ const inList = (e, id) => e.list === id || seasonNums(e, id).length > 0;
 const count = id => S.entries.filter(e => inList(e, id)).length;
 
 /* ---------- TMDb ---------- */
-const BUILD = '3 november 2026, 23:30';
+const BUILD = '3 november 2026, 23:45';
 const CACHE = {};
 const cache = it => { CACHE[it.type + '-' + it.tmdbId] = it; return it; };
 async function api(path, params) {
@@ -232,6 +232,7 @@ function exportCsv(entries, name) {
 function renderDrawer() {
   const cur = location.hash;
   $('#drawer').innerHTML = '<div class="scrim" data-a="closedrawer"></div><nav class="panel" aria-label="Hoofdmenu"><div class="dh"><span>Filmkast</span></div>' +
+    '<a class="di di-q' + (cur.indexOf('#/zoek') === 0 ? ' on' : '') + '" href="#/zoek">' + ico('search') + '<span>Zoeken in mijn collectie</span></a>' +
     '<a class="di" href="#/beheer">Lijstbeheer</a><div class="sec">Mijn lijsten</div>' +
     S.lists.map(l => '<a class="di' + (cur === '#/l/' + l.id ? ' on' : '') + '" href="#/l/' + l.id + '"><span>' + esc(l.name) + '</span><b>' + count(l.id) + '</b></a>').join('') +
     '<div class="sec">TMDb-lijsten</div>' +
@@ -250,7 +251,7 @@ function route() {
   closeDrawer(); closeSheet(); if (IO) { IO.disconnect(); IO = null; }
   window.scrollTo(0, 0);
   { const al = document.getElementById('alpha'); if (al) al.remove(); }
-  const views = { l: vList, p: vPublic, e: vEntry, d: vDetail, beheer: vManage, instellingen: vSettings, backup: vBackup, over: vAbout, toevoegen: vAdd, nieuw: vNew, c: vCollection, s: vSeason, import: vImport };
+  const views = { zoek: vSearch, l: vList, p: vPublic, e: vEntry, d: vDetail, beheer: vManage, instellingen: vSettings, backup: vBackup, over: vAbout, toevoegen: vAdd, nieuw: vNew, c: vCollection, s: vSeason, import: vImport };
   const f = views[p[0]];
   if (!f) { location.replace('#/l/' + S.lists[0].id); return; }
   f(p[1], p[2], p[3]);
@@ -416,12 +417,40 @@ async function loadMore() {
 }
 
 /* toevoegen */
+/* zoeken in de hele collectie */
+let PREQ = '';
+function vSearch() {
+  V = { kind: 'search', q: (V && V.kind === 'search' && V.q) || (() => { try { return sessionStorage.getItem('filmkast.zq') || ''; } catch (err) { return ''; } })() };
+  app.innerHTML = '<header class="bar"><button class="ib" data-a="back" aria-label="Terug">' + ico('back') + '</button><div class="searchbox"><input id="q" class="in plain" type="search" placeholder="Zoek in al je lijsten" value="' + esc(V.q) + '" data-in="gq" autocomplete="off"></div></header><div id="items"></div>';
+  fillSearch(); const q = $('#q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length);
+}
+function fillSearch() {
+  const q = V.q.trim();
+  try { sessionStorage.setItem('filmkast.zq', V.q); } catch (err) { }
+  if (q.length < 2) { $('#items').innerHTML = '<div class="notice"><span>Typ minstens twee letters. Je zoekt in Films, Series, Kijklijst en Verlanglijst tegelijk, ook op originele titels.</span></div>'; return; }
+  const fq = fold(q);
+  const hit = S.entries.filter(e => fold([e.title, e.ot, (e.al || []).join(' '), e.d && e.d.orig, e.d && (e.d.alt || []).join(' ')].filter(Boolean).join(' ')).includes(fq))
+    .sort((a, b) => cmp.title(a, b));
+  let h = '';
+  S.lists.forEach(l => {
+    const a = hit.filter(e => e.list === l.id); if (!a.length) return;
+    h += '<section class="grp"><div class="grph" style="cursor:default"><span>' + esc(l.name) + '</span><small>' + a.length + '</small></div><div class="rows">' + a.map(e => {
+      const extra = ['watch', 'wish'].filter(id => id !== e.list && listById(id) && seasonNums(e, id).length).map(id => (seasonNums(e, id).length > 1 ? 'Seizoenen ' : 'Seizoen ') + seasonNums(e, id).join(', ') + ' op ' + listById(id).name);
+      const r = entryRow(e), i = r.lastIndexOf('</div></a>');
+      return extra.length ? r.slice(0, i) + '<div class="since">' + esc(extra.join(' · ')) + '</div>' + r.slice(i) : r;
+    }).join('') + '</div></section>';
+  });
+  if (!h) h = '<div class="notice"><b>Niet in je collectie</b><span>"' + esc(q) + '" staat in geen van je lijsten.</span></div>';
+  h += '<div class="notice"><span>Wil je iets toevoegen? Zoek het op TMDb.</span><div class="stack">' + S.lists.map(l => '<button class="btn" data-a="zoektmdb" data-l="' + l.id + '">Zoek op TMDb voor ' + esc(l.name) + '</button>').join('') + '</div></div>';
+  $('#items').innerHTML = h;
+}
 function vAdd(listId) {
   const L = listById(listId);
   if (!L) { location.replace('#/l/' + S.lists[0].id); return; }
   V = { kind: 'add', listId, q: '', items: [], err: '', busy: false };
   app.innerHTML = '<header class="bar"><button class="ib" data-a="back" aria-label="Terug">' + ico('back') + '</button><div class="searchbox"><input id="q" class="in plain" type="search" placeholder="Zoek film of serie voor ' + esc(L.name) + '" data-in="aq" autocomplete="off"></div></header><div id="items"></div>';
   fillAdd(); $('#q').focus();
+  if (PREQ) { const q = PREQ; PREQ = ''; $('#q').value = q; V.q = q; addSearch(); }
 }
 function fillAdd() {
   const manual = '<a class="btn ghost" href="#/nieuw/' + V.listId + '">Handmatig toevoegen</a>';
@@ -1685,6 +1714,7 @@ async function syncNow(auto) {
 
 /* ---------- gebeurtenissen ---------- */
 const A = {
+  zoektmdb: d => { PREQ = V.q.trim(); location.hash = '#/toevoegen/' + d.l; },
   avkeep: d => { const e = S.entries.find(x => x.id === d.id); if (!e) { closeSheet(); return; } const n = +d.n || 0;
     e.av = { d: d.d, k: d.k || '', n };
     if (e.type === 'tv' && n && !(e.sn || []).includes(n) && e.list !== 'wish') { e.sst = Object.assign({}, e.sst); e.sst[n] = 'wish'; }
@@ -1946,6 +1976,7 @@ const A = {
 function pubSearchReset() { V.items = []; V.page = 0; V.total = 1; V.err = ''; renderPub(); loadMore(); }
 let pubT;
 const IN = {
+  gq: el => { V.q = el.value; fillSearch(); },
   eav: el => { const e = S.entries.find(x => x.id === V.entryId); if (!e) return;
     if (el.value) { const o = e.av || {}; e.av = { d: el.value, k: o.k || (e.where || []).find(k => GRP.includes(k)) || '', n: o.n || 0 }; } else delete e.av;
     e.u = Date.now(); commit(); },
