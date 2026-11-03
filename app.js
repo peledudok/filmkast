@@ -81,7 +81,7 @@ const inList = (e, id) => e.list === id || seasonNums(e, id).length > 0;
 const count = id => S.entries.filter(e => inList(e, id)).length;
 
 /* ---------- TMDb ---------- */
-const BUILD = '28 oktober 2026, 19:50';
+const BUILD = '3 november 2026, 23:30';
 const CACHE = {};
 const cache = it => { CACHE[it.type + '-' + it.tmdbId] = it; return it; };
 async function api(path, params) {
@@ -179,6 +179,7 @@ function rowExtra(e) {
   const chip = L && (V.id === 'watch' || V.id === 'wish') && inList(e, V.id) ? wpText(e) : '';
   let h = '';
   if (sl) h += '<div class="since">' + (seasonNums(e, V.id).length > 1 ? 'Seizoenen ' : 'Seizoen ') + seasonNums(e, V.id).join(', ') + (swNames(e, seasonNums(e, V.id)) ? ' · ' + esc(swNames(e, seasonNums(e, V.id))) : '') + (chip ? ' · <b class="svcn">' + esc(chip) + '</b>' : '') + '</div>';
+  if (L && (V.id === 'wish' || V.id === 'watch') && e.av && e.av.d > today()) h += '<div class="since"><b class="svcn">' + esc(avText(e).replace(/^./, c => c.toUpperCase())) + '</b></div>';
   if (L && V.id === 'watch') h += epLines(e);
   if (!sl && chip) h += '<div class="svc">' + esc(chip) + '</div>';
   return h;
@@ -682,7 +683,9 @@ function fillDetail() {
       '<div class="fold"><button class="foldh" data-a="toggletags" aria-expanded="' + (V.tagsOpen ? 'true' : 'false') + '"><span>Tags</span><small>' +
       esc((e.where || []).map(k => (PLAT.find(q => q[0] === k) || [])[1]).filter(Boolean).join(', ') || 'Geen gekozen') + '</small><i>' + (V.tagsOpen ? '▴' : '▾') + '</i></button>' +
       (V.tagsOpen ? '<div class="foldb"><div class="chkrow">' + PLAT.map(q => '<label class="chk"><input type="checkbox" data-in="eplat" data-k="' + q[0] + '"' + ((e.where || []).includes(q[0]) ? ' checked' : '') + '> ' + q[1] + '</label>').join('') + '</div>' +
+        '<label class="fld">Beschikbaar vanaf (mag leeg)<input type="date" class="in" value="' + esc((e.av && e.av.d) || '') + '" data-in="eav"></label>' +
         '<label class="fld">Toegevoegd op<input type="date" class="in" value="' + esc(isoOf(e.added || Date.now())) + '" max="' + today() + '" data-in="eadded"></label></div>' : '') + '</div>' +
+      (e.av && e.av.d && !V.tagsOpen ? '<p class="small" style="margin:0">' + esc(avText(e).replace(/^./, c => c.toUpperCase())) + '</p>' : '') +
       '<div class="cols"><button class="btn" data-a="editdata">Gegevens bewerken</button>' +
       '<button class="btn bad" data-a="delentry">Verwijderen</button></div></section>';
   } else {
@@ -1273,6 +1276,7 @@ function cleanEntry(x) {
     sn: Array.isArray(x.sn) ? x.sn.map(Number).filter(n => n > 0) : [],
     sdt: x.sdt && typeof x.sdt === 'object' ? Object.keys(x.sdt).reduce((o, n) => { if (+n > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.sdt[n])) o[n] = x.sdt[n]; return o; }, {}) : {},
     sst: x.sst && typeof x.sst === 'object' ? Object.keys(x.sst).reduce((o, n) => { if (+n > 0 && ['watch', 'wish'].includes(x.sst[n])) o[n] = x.sst[n]; return o; }, {}) : {},
+    av: x.av && typeof x.av === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(x.av.d || '') ? { d: x.av.d, k: String(x.av.k || ''), n: +x.av.n || 0, x: x.av.x ? 1 : 0 } : undefined,
     se: x.se && typeof x.se === 'object' ? Object.keys(x.se).reduce((o, n) => { if (+n > 0 && +x.se[n] > 0) o[n] = Math.floor(+x.se[n]); return o; }, {}) : {},
     sw: x.sw && typeof x.sw === 'object' ? Object.keys(x.sw).reduce((o, n) => { const a = Array.isArray(x.sw[n]) ? x.sw[n].map(String).filter(k => PLAT.some(q => q[0] === k)) : []; if (+n > 0 && a.length) o[n] = a; return o; }, {}) : {},
     tags: Array.isArray(x.tags) ? x.tags.map(String).filter(Boolean) : [], where: Array.isArray(x.where) ? x.where.map(String).filter(k => PLAT.some(q => q[0] === k)) : [], ns: !!x.ns, why: String(x.why || ''),
@@ -1401,10 +1405,12 @@ function wpChip(e) { const t = wpText(e); return t ? '<div class="svc">' + esc(t
 const wpSkip = new Set();
 const wpOnWish = e => e.tmdbId && (e.list === 'wish' || seasonNums(e, 'wish').length > 0);
 function wpAvail(e) { const w = WP[wpKey(e)]; return !!(w && w.k.some(k => myPlat().includes(k)) && wpRelevant(e)); }
+const avDue = e => e.av && e.av.d && e.av.d <= today() && !e.av.x;
 function wpCands() {
-  return S.entries.filter(e => wpOnWish(e) && !wpSkip.has(e.id)).filter(e => {
+  const due = S.entries.filter(e => avDue(e) && wpOnWish(e) && !wpSkip.has(e.id));
+  return due.concat(S.entries.filter(e => wpOnWish(e) && !wpSkip.has(e.id) && !avDue(e)).filter(e => {
     const w = WP[wpKey(e)]; return w && w.nt && !w.dis && Date.now() - w.nt < 30 * 864e5 && (w.nk || []).some(k => myPlat().includes(k)) && wpAvail(e);
-  });
+  }));
 }
 function wpDoMove(e) {
   if (e.list === 'wish') { e.list = 'watch'; if (e.ns) { e.ns = false; e.why = ''; } }
@@ -1415,12 +1421,55 @@ function askToList(e, dest) {
   const l = listById(dest); if (!l) return;
   openSheet('<h3>Verplaatsen naar ' + esc(l.name) + '?</h3><p>Je hebt ' + (e.type === 'tv' ? 'een seizoen' : 'deze film') + ' gezien. Wil je de titel van de ' + esc((listById(e.list) || {}).name || 'lijst') + ' naar ' + esc(l.name) + ' verplaatsen?</p><div class="cols"><button class="btn ghost" data-a="closesheet">Nee</button><button class="btn pri" data-a="tomove" data-l="' + dest + '">Ja, verplaatsen</button></div>');
 }
+/* beschikbaar vanaf (aangekondigde titels) */
+function futureDate(e) {
+  const d = e.d || (CACHE[e.type + '-' + e.tmdbId] || {}).d, t = today();
+  if (e.av && e.av.d > t) return { d: e.av.d, n: e.av.n || 0 };
+  if (e.type === 'tv') {
+    const ss = seasonsOf(e, d).filter(q => q.date && q.date.length >= 10 && q.date > t && !(e.sn || []).includes(q.n));
+    if (ss.length) return { d: ss[0].date, n: ss[0].n };
+    if (d && d.release && d.release > t) return { d: d.release, n: 0 };
+  } else if (d && d.release && d.release > t) return { d: d.release, n: 0 };
+  return null;
+}
+async function availDate(e) {
+  const fd = futureDate(e); if (fd) return fd;
+  const d = e.d || (CACHE[e.type + '-' + e.tmdbId] || {}).d;
+  if ((d && (e.type === 'movie' || d.ss)) || !e.tmdbId || !hasKey()) return null;
+  try {
+    const r = await api('/' + e.type + '/' + e.tmdbId), t = today();
+    if (e.type === 'tv') {
+      const ss = (r.seasons || []).filter(q => q.season_number > 0 && q.air_date && q.air_date > t && !(e.sn || []).includes(q.season_number));
+      if (ss.length) return { d: ss[0].air_date, n: ss[0].season_number };
+      if (r.first_air_date && r.first_air_date > t) return { d: r.first_air_date, n: 0 };
+    } else if (r.release_date && r.release_date > t) return { d: r.release_date, n: 0 };
+  } catch (err) { }
+  return null;
+}
+function avText(e) {
+  if (!e.av || !e.av.d) return '';
+  return (e.av.n ? 'Seizoen ' + e.av.n + ' ' : '') + (e.av.d > today() ? 'vanaf ' : 'sinds ') + fmtDate(e.av.d) + (e.av.k ? ' op ' + platName(e.av.k) : '');
+}
+async function askMove(e, k, moveA) {
+  const wl = listById('watch'); if (!wl) return;
+  const fd = await availDate(e);
+  if (S.entries.indexOf(e) < 0) return;
+  if (fd && fd.n === 1 && !(e.sn || []).length) fd.n = 0;
+  const svc = k && GRP.includes(k) ? platName(k) : '';
+  if (fd) {
+    openSheet('<h3>' + esc(e.title) + (fd.n ? ' (seizoen ' + fd.n + ')' : '') + ' komt op ' + esc(fmtDate(fd.d)) + (svc ? ' op ' + esc(svc) : '') + '</h3><p class="small" style="margin-top:0">Wat wil je doen?</p><div class="stack">' +
+      '<button class="btn pri wide" data-a="avkeep" data-id="' + e.id + '" data-d="' + fd.d + '" data-n="' + (fd.n || 0) + '" data-k="' + (GRP.includes(k) ? k : '') + '">Op de ' + esc((listById('wish') || {}).name || 'Verlanglijst') + ' laten tot ' + esc(fmtDate(fd.d)) + '</button>' +
+      '<button class="btn wide" ' + moveA + ' data-id="' + e.id + '">Nu al naar de ' + esc(wl.name) + '</button><button class="btn wide" data-a="closesheet">Niets doen</button></div>');
+  } else {
+    openSheet('<h3>Verplaatsen naar de ' + esc(wl.name) + '?</h3><p>Deze titel is nu beschikbaar. Wil je hem naar de ' + esc(wl.name) + ' verplaatsen?</p><div class="cols"><button class="btn ghost" data-a="closesheet">Nee</button><button class="btn pri" ' + moveA + ' data-id="' + e.id + '">Ja, verplaatsen</button></div>');
+  }
+}
 function wpAsk() {
   const sh = $('#sheet'); if (!sh || sh.classList.contains('open')) return;
   const e = wpCands()[0]; if (!e) return;
-  const w = WP[wpKey(e)], names = (w.nk || []).filter(k => myPlat().includes(k)).map(platName).join(', ');
+  const w = WP[wpKey(e)] || {}, due = avDue(e), names = due ? (e.av.k ? platName(e.av.k) : '') : (w.nk || []).filter(k => myPlat().includes(k)).map(platName).join(', ');
   const ns = e.type === 'tv' && e.list !== 'wish' ? seasonNums(e, 'wish') : [];
-  openSheet('<h3>Nu beschikbaar</h3><p style="margin:0 0 6px"><b>' + esc(e.title) + '</b>' + (ns.length ? ' (' + (ns.length > 1 ? 'seizoenen ' : 'seizoen ') + ns.join(', ') + ')' : '') + ' is nu te zien op ' + esc(names) + '.</p><p class="small" style="margin:0 0 10px">Verplaatsen van de Verlanglijst naar de Kijklijst?</p>' +
+  openSheet('<h3>Nu beschikbaar</h3><p style="margin:0 0 6px"><b>' + esc(e.title) + '</b>' + (ns.length ? ' (' + (ns.length > 1 ? 'seizoenen ' : 'seizoen ') + ns.join(', ') + ')' : '') + (due ? ' is vanaf ' + esc(fmtDate(e.av.d)) + ' te zien' + (names ? ' op ' + esc(names) : '') : ' is nu te zien op ' + esc(names)) + '.</p><p class="small" style="margin:0 0 10px">Verplaatsen van de Verlanglijst naar de Kijklijst?</p>' +
     '<div class="stack"><button class="btn pri wide" data-a="wpmove" data-id="' + e.id + '">Verplaatsen</button><button class="btn wide" data-a="wpskip" data-id="' + e.id + '">Niet nu</button><button class="btn wide" data-a="wpnever" data-id="' + e.id + '">Nooit voor deze titel</button></div>');
 }
 const wpNext = () => setTimeout(() => { if (V && V.kind === 'list') fillItems(); wpAsk(); }, 250);
@@ -1636,9 +1685,14 @@ async function syncNow(auto) {
 
 /* ---------- gebeurtenissen ---------- */
 const A = {
-  wpmove: d => { const e = S.entries.find(x => x.id === d.id); if (e) { wpDoMove(e); toast(e.title + ' staat nu op de Kijklijst'); } closeSheet(); wpNext(); },
+  avkeep: d => { const e = S.entries.find(x => x.id === d.id); if (!e) { closeSheet(); return; } const n = +d.n || 0;
+    e.av = { d: d.d, k: d.k || '', n };
+    if (e.type === 'tv' && n && !(e.sn || []).includes(n) && e.list !== 'wish') { e.sst = Object.assign({}, e.sst); e.sst[n] = 'wish'; }
+    else if (e.list === 'watch' || (e.list === 'movies' && !e.seen)) e.list = 'wish';
+    e.u = Date.now(); commit(); closeSheet(); toast('Staat op de Verlanglijst tot ' + fmtDate(d.d)); if (V.kind === 'det') fillDetail(); else if (V.kind === 'list') fillItems(); else refreshRows(); },
+  wpmove: d => { const e = S.entries.find(x => x.id === d.id); if (e) { if (e.av) delete e.av; wpDoMove(e); toast(e.title + ' staat nu op de Kijklijst'); } closeSheet(); wpNext(); },
   wpskip: d => { wpSkip.add(d.id); closeSheet(); wpNext(); },
-  wpnever: d => { const e = S.entries.find(x => x.id === d.id); if (e && WP[wpKey(e)]) { WP[wpKey(e)].dis = true; wpSave(); } wpSkip.add(d.id); closeSheet(); wpNext(); },
+  wpnever: d => { const e = S.entries.find(x => x.id === d.id); if (e && e.av) { e.av.x = 1; e.u = Date.now(); commit(); } if (e && WP[wpKey(e)]) { WP[wpKey(e)].dis = true; wpSave(); } wpSkip.add(d.id); closeSheet(); wpNext(); },
   wpnow: () => {
     const a = S.entries.filter(e => wpOnWish(e) && wpAvail(e)); wpSel = new Set();
     openSheet('<h3>Nu al beschikbaar</h3>' + (a.length ? '<p class="small" style="margin:0 0 8px">Titels van je Verlanglijst die nu op een van jouw diensten staan. Vink aan wat naar de Kijklijst mag.</p><div class="stack" style="max-height:50vh;overflow:auto">' + a.map(e => '<label class="chk"><input type="checkbox" data-in="wpsel" data-id="' + e.id + '"> ' + esc(e.title) + ' <small>' + esc(wpText(e).replace(/^Nieuw: /, '')) + '</small></label>').join('') + '</div><div class="cols" style="margin-top:10px"><button class="btn pri" data-a="wpmovesel">Verplaats geselecteerde</button></div>' : '<p class="small">Er staat nu niets op je Verlanglijst dat op een van jouw diensten te zien is.</p>'));
@@ -1675,6 +1729,8 @@ const A = {
     e.where = [...document.querySelectorAll('#sheet .ad-pl:checked')].map(x => x.dataset.k);
     e.u = Date.now(); commit(); closeSheet();
     toast('Toegevoegd aan ' + listById(V.listId).name); refreshRows();
+    const k = e.where.find(x => GRP.includes(x));
+    if (k && (e.list === 'wish' || e.list === 'watch') && !e.seen) askMove(e, k, 'data-a="tomove" data-l="watch"');
   },
   pick: d => { const e = addEntry(CACHE[d.k], d.l); if (e) { toast('Toegevoegd aan ' + listById(d.l).name); closeSheet(); refreshRows(); } },
   pickdetail: d => { const e = addEntry(CACHE[V.type + '-' + V.tmdbId], d.l); if (e) { toast('Toegevoegd aan ' + listById(d.l).name); location.replace('#/e/' + e.id); } },
@@ -1700,8 +1756,8 @@ const A = {
     if (e.list === 'wish') askToList(e, dest);
   },
   fixtitles: () => { fixTitles(); },
-  seasonswatch: () => { const e = S.entries.find(x => x.id === V.entryId); if (e) { e.sst = Object.assign({}, e.sst); Object.keys(e.sst).forEach(n => { if (e.sst[n] === 'wish') e.sst[n] = 'watch'; }); e.u = Date.now(); commit(); toast('Verplaatst naar ' + (listById('watch') || {}).name); } closeSheet(); fillDetail(); },
-  tomove: d => { const e = S.entries.find(x => x.id === V.entryId); if (e && listById(d.l)) { e.list = d.l; if (d.l === 'watch' && e.ns) { e.ns = false; e.why = ''; } e.u = Date.now(); commit(); toast('Verplaatst naar ' + listById(d.l).name); } closeSheet(); fillDetail(); },
+  seasonswatch: d => { const e = S.entries.find(x => x.id === ((d && d.id) || V.entryId)); if (e) { if (e.av) delete e.av; e.sst = Object.assign({}, e.sst); Object.keys(e.sst).forEach(n => { if (e.sst[n] === 'wish') e.sst[n] = 'watch'; }); e.u = Date.now(); commit(); toast('Verplaatst naar ' + (listById('watch') || {}).name); } closeSheet(); if (V.kind === 'det') fillDetail(); },
+  tomove: d => { const e = S.entries.find(x => x.id === (d.id || V.entryId)); if (e && listById(d.l)) { if (d.l === 'watch' && e.av) delete e.av; e.list = d.l; if (d.l === 'watch' && e.ns) { e.ns = false; e.why = ''; } e.u = Date.now(); commit(); toast('Verplaatst naar ' + listById(d.l).name); } closeSheet(); if (V.kind === 'det') fillDetail(); },
   allseasons: () => {
     const e = S.entries.find(x => x.id === V.entryId); if (!e) return;
     e.sn = seasonsOf(e, e.d || (CACHE[V.type + '-' + V.tmdbId] || {}).d).map(q => q.n).sort((a, b) => a - b); e.sst = {}; e.ns = false; e.seen = ''; e.u = Date.now();
@@ -1890,6 +1946,9 @@ const A = {
 function pubSearchReset() { V.items = []; V.page = 0; V.total = 1; V.err = ''; renderPub(); loadMore(); }
 let pubT;
 const IN = {
+  eav: el => { const e = S.entries.find(x => x.id === V.entryId); if (!e) return;
+    if (el.value) { const o = e.av || {}; e.av = { d: el.value, k: o.k || (e.where || []).find(k => GRP.includes(k)) || '', n: o.n || 0 }; } else delete e.av;
+    e.u = Date.now(); commit(); },
   wpsel: el => { if (el.checked) wpSel.add(el.dataset.id); else wpSel.delete(el.dataset.id); },
   eseps: el => { const e = S.entries.find(x => x.id === V.entryId); if (!e) return; const n = +el.dataset.n, v = Math.floor(+el.value) || 0, t = (seasonsOf(e, e.d || (CACHE[V.type + '-' + V.tmdbId] || {}).d).find(q => q.n === n) || {}).eps;
     e.se = e.se || {}; if (v > 0) e.se[n] = v; else delete e.se[n]; e.u = Date.now();
@@ -1941,9 +2000,9 @@ const IN = {
   ewhy: el => { const e = S.entries.find(x => x.id === V.entryId); if (e) { e.why = el.value; e.u = Date.now(); commit(); } },
   eplat: el => { const e = S.entries.find(x => x.id === V.entryId); if (!e) return; const w = new Set(e.where || []); if (el.checked) w.add(el.dataset.k); else w.delete(el.dataset.k); e.where = [...w]; e.u = Date.now(); commit();
     if (!el.checked || !listById('watch')) return;
-    const wn = esc(listById('watch').name), ask = a => openSheet('<h3>Verplaatsen naar de ' + wn + '?</h3><p>Deze titel is nu beschikbaar. Wil je hem naar de ' + wn + ' verplaatsen?</p><div class="cols"><button class="btn ghost" data-a="closesheet">Nee</button><button class="btn pri" ' + a + '>Ja, verplaatsen</button></div>');
-    if (e.list === 'wish' || (e.type === 'movie' && e.list === 'movies' && (e.ns || !e.seen))) ask('data-a="tomove" data-l="watch"');
-    else if (e.type === 'tv' && Object.values(e.sst || {}).includes('wish')) ask('data-a="seasonswatch"'); },
+    const k = el.dataset.k; if (!GRP.includes(k)) return;
+    if (e.list === 'wish' || e.list === 'watch' || (e.type === 'movie' && e.list === 'movies' && (e.ns || !e.seen))) askMove(e, k, 'data-a="tomove" data-l="watch"');
+    else if (e.type === 'tv') { const sw = Object.values(e.sst || {}).includes('wish'); availDate(e).then(fd => { if (sw || fd) askMove(e, k, 'data-a="seasonswatch"'); }); } },
   edate: el => { const e = S.entries.find(x => x.id === V.entryId); if (e && el.value) { e.seen = el.value; e.u = Date.now(); commit(); } },
   enote: el => { const e = S.entries.find(x => x.id === V.entryId); if (e) { e.note = el.value; e.u = Date.now(); commit(); } },
   rename: el => { const l = listById(el.dataset.l); if (l && el.value.trim()) { l.name = el.value.trim(); l.u = Date.now(); commit(); } },
@@ -1977,6 +2036,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) nav
 route();
 if (syncOn()) syncNow(true);
 setTimeout(() => wpScan(false), 3000);
+setTimeout(() => wpAsk(), 3500);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && Date.now() - wpLast > 36e5) wpScan(false);
   if (document.visibilityState === 'visible' && syncOn() && Date.now() - lastSync > 30000) syncNow(true);
