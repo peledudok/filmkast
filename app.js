@@ -13,7 +13,7 @@ const PUB = [
   { id: 'series', name: 'Populaire series', path: '/tv/popular', type: 'tv' },
   { id: 'beste-series', name: 'Best beoordeelde series', path: '/tv/top_rated', type: 'tv' }
 ];
-const PLAT = [['bios', 'Bios'], ['plex', 'Plex'], ['netflix', 'Netflix'], ['sky', 'SkyShowtime'], ['hbo', 'HBO Max'], ['prime', 'Prime Video'], ['npo', 'NPO Start'], ['vl', 'Videoland'], ['ziggo', 'Ziggo TV'], ['disney', 'Disney+'], ['apple', 'Apple TV'], ['pathe', 'Pathé'], ['oscar', 'Oscar'], ['globe', 'Golden Globe'], ['grammy', 'Grammy']];
+const PLAT = [['bios', 'Bios'], ['plex', 'Plex'], ['netflix', 'Netflix'], ['sky', 'SkyShowtime'], ['hbo', 'HBO Max'], ['prime', 'Prime Video'], ['npo', 'NPO Start'], ['vl', 'Videoland'], ['ziggo', 'Ziggo TV'], ['disney', 'Disney+'], ['apple', 'Apple TV'], ['pathe', 'Pathé'], ['oscar', 'Oscar'], ['globe', 'Golden Globe'], ['grammy', 'Grammy'], ['kerst', 'Kerst']];
 const ACCENTS = ['#e0a458', '#7fc8bd', '#8fb4ff', '#d98b9b', '#a9d36b'];
 
 const $ = s => document.querySelector(s);
@@ -81,7 +81,7 @@ const inList = (e, id) => e.list === id || seasonNums(e, id).length > 0;
 const count = id => S.entries.filter(e => inList(e, id)).length;
 
 /* ---------- TMDb ---------- */
-const BUILD = '3 november 2026, 23:45';
+const BUILD = '4 november 2026, 17:15';
 const CACHE = {};
 const cache = it => { CACHE[it.type + '-' + it.tmdbId] = it; return it; };
 async function api(path, params) {
@@ -311,7 +311,7 @@ function segHtml() {
 }
 const grpOk = id => id === 'watch' || id === 'wish';
 function viewOf(id) { const v = (S.settings.views || {})[id] || (S.settings.view === 'groups' ? 'list' : S.settings.view) || 'list'; return v === 'groups' && !grpOk(id) ? 'list' : v; }
-const GRP = PLAT.filter(q => !['bios', 'oscar', 'globe', 'grammy'].includes(q[0])).map(q => q[0]);
+const GRP = PLAT.filter(q => !['bios', 'oscar', 'globe', 'grammy', 'kerst'].includes(q[0])).map(q => q[0]);
 function groupKeys(e) {
   const man = manualPlat(e);
   if (man.includes('plex')) return ['plex'];
@@ -1729,7 +1729,7 @@ const A = {
   },
   wpmovesel: () => { let n = 0; wpSel.forEach(id => { const e = S.entries.find(x => x.id === id); if (e) { wpDoMove(e); n++; } }); closeSheet(); if (V && V.kind === 'list') renderList(); toast(n ? n + ' verplaatst naar de Kijklijst' : 'Niets verplaatst'); },
   seasonwhere: d => { const e = S.entries.find(x => x.id === V.entryId); if (!e) return; const n = +d.n, cur = (e.sw || {})[n] || [];
-    openSheet('<h3>Seizoen ' + n + ': waar te kijken</h3><p class="small" style="margin:0 0 8px">Bijvoorbeeld Plex als je dit seizoen hebt gedownload, of NPO Start als je het daar hebt gezien.</p><div class="chkrow">' + PLAT.filter(q => !['oscar', 'globe', 'grammy'].includes(q[0])).map(q => '<label class="chk"><input type="checkbox" data-in="eswp" data-n="' + n + '" data-k="' + q[0] + '"' + (cur.includes(q[0]) ? ' checked' : '') + '> ' + q[1] + '</label>').join('') + '</div><div class="cols"><button class="btn pri" data-a="swdone">Klaar</button></div>'); },
+    openSheet('<h3>Seizoen ' + n + ': waar te kijken</h3><p class="small" style="margin:0 0 8px">Bijvoorbeeld Plex als je dit seizoen hebt gedownload, of NPO Start als je het daar hebt gezien.</p><div class="chkrow">' + PLAT.filter(q => !['oscar', 'globe', 'grammy', 'kerst'].includes(q[0])).map(q => '<label class="chk"><input type="checkbox" data-in="eswp" data-n="' + n + '" data-k="' + q[0] + '"' + (cur.includes(q[0]) ? ' checked' : '') + '> ' + q[1] + '</label>').join('') + '</div><div class="cols"><button class="btn pri" data-a="swdone">Klaar</button></div>'); },
   swdone: () => { closeSheet(); fillDetail(); },
   wpscan: () => { const st = $('#wp-st'); if (!hasKey()) { if (st) st.textContent = 'Vul eerst je TMDb-sleutel in.'; return; } if (!myPlat().length) { if (st) st.textContent = 'Vink eerst minstens één dienst aan.'; return; } if (st) st.textContent = 'Bezig met controleren…'; wpScan(true); },
   drawer: openDrawer, closedrawer: closeDrawer, closesheet: closeSheet,
