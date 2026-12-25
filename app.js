@@ -81,7 +81,7 @@ const inList = (e, id) => e.list === id || seasonNums(e, id).length > 0;
 const count = id => S.entries.filter(e => inList(e, id)).length;
 
 /* ---------- TMDb ---------- */
-const BUILD = '4 november 2026, 17:15';
+const BUILD = '25 december 2026, 18:45';
 const CACHE = {};
 const cache = it => { CACHE[it.type + '-' + it.tmdbId] = it; return it; };
 async function api(path, params) {
@@ -128,7 +128,8 @@ function norm(r, type) {
 
 /* ---------- invoer ---------- */
 function addEntry(item, listId) {
-  if (item.tmdbId && S.entries.some(e => e.list === listId && e.type === item.type && e.tmdbId === item.tmdbId)) { toast('Staat al in deze lijst'); return null; }
+  const dupE = item.tmdbId && S.entries.find(e => e.type === item.type && e.tmdbId === item.tmdbId);
+  if (dupE) { toast('Staat al in ' + ((listById(dupE.list) || {}).name || 'je collectie') + '. Verplaats hem daar als dat nodig is.'); return null; }
   const e = {
     id: uid(), list: listId, type: item.type, tmdbId: item.tmdbId || 0, title: item.title, year: item.year || '',
     poster: item.poster || '', overview: item.overview || '', rating: item.rating || 0, genres: item.genres || [],
@@ -196,10 +197,9 @@ function entryTile(e) {
 }
 function tmdbRow(it, listId) {
   const owned = S.entries.filter(e => e.type === it.type && e.tmdbId === it.tmdbId);
-  const inList = listId ? owned.some(e => e.list === listId) : false;
+  const here = owned.find(e => e.list === listId) || owned[0] || null, inList = !!here;
   const href = '#/d/' + it.type + '/' + it.tmdbId;
-  const here = inList ? owned.find(e => e.list === listId) : null;
-  const label = inList ? 'In ' + (listById(listId) ? listById(listId).name : 'lijst') + ' ›' : (!listId && owned.length ? 'Nog een lijst' : 'Toevoegen');
+  const label = inList ? 'In ' + (listById(here.list) ? listById(here.list).name : 'lijst') + ' ›' : 'Toevoegen';
   return '<div class="row"><a class="pl" href="' + href + '">' + posterHtml(it) + '</a><div class="rb"><a class="rt" href="' + href + '"><b>' + esc(it.title) + '</b>' +
     (it.year ? ' <i>(' + esc(it.year) + ')</i>' : '') + '</a><div class="rg">' + (it.type === 'tv' ? 'Serie · ' : '') + esc(it.genres.join(' · ')) + '</div>' +
     (inList ? '<a class="btn sm ghost" href="#/e/' + here.id + '">' + esc(label) + '</a>' : '<button class="btn sm pri" data-a="addres" data-k="' + it.type + '-' + it.tmdbId + '">' + label + '</button>') + '</div></div>';
@@ -721,7 +721,7 @@ function fillDetail() {
     const own = S.entries.filter(x => x.type === V.type && x.tmdbId === V.tmdbId);
     if (own.length) h += '<p class="over small">Staat al in: ' + own.map(x => '<a class="link" href="#/e/' + x.id + '">' + esc((listById(x.list) || {}).name) + '</a>').join(', ') + '</p>';
     h += '<section class="panel2"><h2>Toevoegen aan</h2><div class="stack">' + S.lists.map(l => {
-      const has = own.some(x => x.list === l.id);
+      const has = own.length > 0;
       return '<button class="btn wide ' + (has ? 'ghost' : '') + '" data-a="pickdetail" data-l="' + l.id + '"' + (has ? ' disabled' : '') + '>' + esc(l.name) + (has ? ' · staat al in lijst' : '') + '</button>';
     }).join('') + '</div></section>';
   }
@@ -1524,6 +1524,40 @@ function wpLoad(e0) {
   if (w && Date.now() - w.t < 864e5) return;
   wpFetch(e0.type, e0.tmdbId).then(n => { const prev = WP[key]; if (prev && prev.nt) { n.nt = prev.nt; n.nk = prev.nk; } WP[key] = n; wpSave(); show(); }).catch(() => { });
 }
+/* dubbele titels samenvoegen */
+const LRANK = { movies: 0, tv: 0, watch: 1, wish: 2 };
+function dupGroups() {
+  const m = new Map();
+  S.entries.forEach(e => { if (!e.tmdbId) return; const k = e.type + '-' + e.tmdbId; if (!m.has(k)) m.set(k, []); m.get(k).push(e); });
+  return [...m.values()].filter(g => g.length > 1);
+}
+function mergeDups() {
+  const gs = dupGroups(); let removed = 0; const now = Date.now();
+  gs.forEach(g => {
+    const seenOf = e => isSeen(e) || isPart(e) || !!e.seen;
+    g.sort((a, b) => (seenOf(b) - seenOf(a)) || ((LRANK[a.list] ?? 3) - (LRANK[b.list] ?? 3)) || ((b.u || 0) - (a.u || 0)));
+    const k = g[0];
+    g.slice(1).forEach(x => {
+      if (x.seen && (!k.seen || (/^\d{4}-/.test(x.seen) && (!/^\d{4}-/.test(k.seen) || x.seen > k.seen)))) k.seen = x.seen;
+      k.where = [...new Set([...(k.where || []), ...(x.where || [])])];
+      k.tags = [...new Set([...(k.tags || []), ...(x.tags || [])])];
+      k.sn = [...new Set([...(k.sn || []), ...(x.sn || [])])].sort((a, b) => a - b);
+      k.sdt = Object.assign({}, x.sdt || {}, k.sdt || {});
+      k.sw = Object.assign({}, x.sw || {}, k.sw || {});
+      if (x.note && !(k.note || '').includes(x.note)) k.note = (k.note ? k.note + '\n' : '') + x.note;
+      if (!k.poster && x.poster) k.poster = x.poster;
+      if (x.added && (!k.added || x.added < k.added)) k.added = x.added;
+      if (k.seen || (k.sn || []).length) { k.ns = false; k.why = ''; }
+      S.del[x.id] = now; removed++;
+    });
+    if (k.sst) (k.sn || []).forEach(n => { delete k.sst[n]; });
+    k.u = now;
+  });
+  const ids = new Set(Object.keys(S.del).filter(id => S.del[id] === now));
+  S.entries = S.entries.filter(e => !ids.has(e.id));
+  commit();
+  return { groups: gs.length, removed };
+}
 function vSettings() {
   V = { kind: 'settings' };
   const s = S.settings;
@@ -1537,6 +1571,8 @@ function vSettings() {
     syncSection() +
     '<section class="panel2"><h2>Sorteren</h2>' + sortFields() + '</section>' +
     '<section class="panel2"><h2>Titels</h2><p class="small" style="margin:0">Zoekt de Engelse titel erbij als er een titel in een andere taal staat (bijvoorbeeld Hongaars) en haalt de originele titels op, zodat je ook op de titel tussen haakjes kunt zoeken. Titels die je zelf hebt aangepast blijven staan.</p><button class="btn" data-a="fixtitles">Titels controleren en originele titels ophalen</button><p class="small" id="tc-st" style="margin:0"></p></section>' +
+    '<section class="panel2"><h2>Dubbele titels</h2><p class="small" style="margin:0">' + (dupGroups().length ? plural(dupGroups().length, 'titel staat', 'titels staan') + ' meer dan één keer in je collectie. Samenvoegen houdt er één over: de gezien-versie in Films of Series, met alle tags, datums en notities erbij.' : 'Er staan geen titels dubbel in je collectie.') + '</p>' +
+    (dupGroups().length ? '<div class="small" style="max-height:200px;overflow:auto">' + dupGroups().map(g => esc(g[0].title + ' – ' + g.map(e => (listById(e.list) || {}).name || '?').join(' + '))).join('<br>') + '</div><button class="btn" data-a="mergedups">Samenvoegen</button>' : '') + '</section>' +
     '<section class="panel2"><h2>Mijn streamingdiensten</h2><p class="small" style="margin:0">Vink aan welke diensten je hebt. In de Kijklijst en Verlanglijst zie je dan bij een titel "Nu op …", en je ziet het als een titel nieuw op een van jouw diensten komt. De app controleert dat bij het openen, hooguit één keer per dag.</p><div class="chkrow">' + SVC.map(q => '<label class="chk"><input type="checkbox" data-in="myplat" data-k="' + q[0] + '"' + (myPlat().includes(q[0]) ? ' checked' : '') + '> ' + platName(q[0]) + '</label>').join('') + '</div><button class="btn" data-a="wpscan">Nu controleren</button><p class="small" id="wp-st" style="margin:0"></p></section>' +
     '<section class="panel2"><h2>Uiterlijk</h2><div class="fld">Accentkleur</div><div class="sw">' + ACCENTS.map(a => '<button style="background:' + a + '" class="' + (s.accent === a ? 'on' : '') + '" data-a="accent" data-c="' + a + '" aria-label="Kleur ' + a + '"></button>').join('') + '</div></section>' +
     '<section class="panel2"><h2>Info</h2><a class="link" href="#/over">Over Filmkast</a></section>';
@@ -1587,7 +1623,7 @@ function sheetMore() {
 function sheetPick(k) {
   const it = CACHE[k]; if (!it) return;
   openSheet('<h3>Toevoegen aan</h3><div class="stack">' + S.lists.map(l => {
-    const has = S.entries.some(e => e.list === l.id && e.type === it.type && e.tmdbId === it.tmdbId);
+    const has = S.entries.some(e => e.type === it.type && e.tmdbId === it.tmdbId);
     return '<button class="btn wide ' + (has ? 'ghost' : '') + '" data-a="pick" data-k="' + k + '" data-l="' + l.id + '"' + (has ? ' disabled' : '') + '>' + esc(l.name) + (has ? ' · staat al in lijst' : '') + '</button>';
   }).join('') + '</div>');
 }
@@ -1688,7 +1724,8 @@ async function syncNow(auto) {
       const before = fp({ entries: S.entries, lists: S.lists, del: S.del, delLists: S.delLists });
       const m = mergeData(R);
       S.lists = m.lists; S.entries = m.entries; S.del = m.del; S.delLists = m.delLists;
-      changed = fp(m) !== before;
+      if (dupGroups().length) { const r = mergeDups(); if (r.removed) toast(plural(r.removed, 'dubbele titel', 'dubbele titels') + ' samengevoegd'); }
+      changed = fp({ entries: S.entries, lists: S.lists, del: S.del, delLists: S.delLists }) !== before;
     }
     const out = payload();
     if (!id) {
@@ -1714,6 +1751,7 @@ async function syncNow(auto) {
 
 /* ---------- gebeurtenissen ---------- */
 const A = {
+  mergedups: () => confirmSheet('Dubbele titels worden samengevoegd tot één titel per film of serie.', 'Samenvoegen', () => { const r = mergeDups(); toast(plural(r.removed, 'dubbele titel', 'dubbele titels') + ' opgeruimd'); vSettings(); }),
   zoektmdb: d => { PREQ = V.q.trim(); location.hash = '#/toevoegen/' + d.l; },
   avkeep: d => { const e = S.entries.find(x => x.id === d.id); if (!e) { closeSheet(); return; } const n = +d.n || 0;
     e.av = { d: d.d, k: d.k || '', n };
@@ -2064,6 +2102,7 @@ window.addEventListener('hashchange', route);
 function applyAccent() { document.documentElement.style.setProperty('--acc', S.settings.accent); }
 applyAccent();
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(() => { });
+if (dupGroups().length) mergeDups();
 route();
 if (syncOn()) syncNow(true);
 setTimeout(() => wpScan(false), 3000);
