@@ -81,7 +81,7 @@ const inList = (e, id) => e.list === id || seasonNums(e, id).length > 0;
 const count = id => S.entries.filter(e => inList(e, id)).length;
 
 /* ---------- TMDb ---------- */
-const BUILD = '25 december 2026, 18:45';
+const BUILD = '25 december 2026, 19:00';
 const CACHE = {};
 const cache = it => { CACHE[it.type + '-' + it.tmdbId] = it; return it; };
 async function api(path, params) {
@@ -1551,6 +1551,14 @@ function mergeDups() {
       S.del[x.id] = now; removed++;
     });
     if (k.sst) (k.sn || []).forEach(n => { delete k.sst[n]; });
+    if (k.list === 'watch' || k.list === 'wish') {
+      const old = k.list;
+      if (k.type === 'movie' && k.seen && listById('movies')) k.list = 'movies';
+      else if (k.type === 'tv' && (k.sn || []).length && listById('tv')) {
+        k.list = 'tv'; k.sst = Object.assign({}, k.sst);
+        seasonsOf(k, k.d).map(q => q.n).filter(n => !k.sn.includes(n) && !k.sst[n]).forEach(n => { k.sst[n] = old; });
+      }
+    }
     k.u = now;
   });
   const ids = new Set(Object.keys(S.del).filter(id => S.del[id] === now));
